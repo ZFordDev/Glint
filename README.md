@@ -6,7 +6,7 @@
 
 ## 🌟 always in your corner 🌟
 
-[Documentation](https://docs.zford.dev/zforddev/glint/) · [Downloads](https://github.com/ZFordDev/Glint/releases/latest) · [Report a bug](https://github.com/ZFordDev/Glint/issues/new)
+[Documentation](https://docs.zford.dev/docs/ZFordDev/Glint/) · [Downloads](https://github.com/ZFordDev/Glint/releases/latest) · [Report a bug](https://github.com/ZFordDev/Glint/issues/new)
 
 [![Release](https://img.shields.io/github/v/release/ZFordDev/Glint?label=release)](https://github.com/ZFordDev/Glint/releases/latest)
 [![Checks](https://github.com/ZFordDev/Glint/actions/workflows/python-app.yml/badge.svg)](https://github.com/ZFordDev/Glint/actions/workflows/python-app.yml)
@@ -81,7 +81,7 @@ Settings and layouts are stored in your operating system's application configura
 
 Want to make Glint a little more your own? Use the tray's *Edit Layout* to rearrange widgets, resize them from their corner, snap to the grid, and pick the disk to watch. Tune the look in Settings → Appearance - swap between bundled themes or fine-tune individual colours on top of your chosen theme. For deeper edits, `themes.json` covers the font, corner radius and colour palette, while `default_layout.json` controls the HUD size, widget order, positions and disk selection.
 
-See the [Glint documentation](https://docs.zford.dev/zforddev/glint/) for examples and platform-specific notes.
+See the [Glint documentation](https://docs.zford.dev/docs/ZFordDev/Glint/) for examples and platform-specific notes.
 
 ## Your computer. Your data.
 
@@ -150,7 +150,7 @@ The project is intentionally kept simple. There are no accounts or background se
 
 Every release is built and tested through GitHub Actions across Windows, macOS and Linux, with formatting, linting, tests and version checks completed before the release archives are created.
 
-Want to know how Glint is put together? The [architecture and maintenance notes](https://docs.zford.dev/zforddev/glint/maintenance/) go into the nerdier details.
+Want to know how Glint is put together? The [architecture and maintenance notes](https://docs.zford.dev/docs/ZFordDev/Glint/maintenance/) go into the nerdier details.
 
 ## Contributing and support
 
