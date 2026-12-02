@@ -151,14 +151,15 @@ class SensorReader:
         return stop is not None and stop.is_set()
 
     def get_all(self, stop: threading.Event | None = None) -> dict[str, Any]:
-        # Cooperative cancellation: once stopped, skip the remaining heavy
-        # probes so shutdown never waits on an in-flight slow provider.
+        # ZFordDev: skip later probes after cancellation, an in flight OS call must still return on its own.
         gpu = {"usage": None, "temperature": None}
         temperatures = {"cpu": None, "gpu": None}
         disks: dict[str, float] = {}
         if not self._cancelled(stop):
             gpu = self._gpu()
+        if not self._cancelled(stop):
             temperatures = self._temperatures()
+        if not self._cancelled(stop):
             disks = self._disks()
         if gpu["temperature"] is not None:
             temperatures["gpu"] = gpu["temperature"]
