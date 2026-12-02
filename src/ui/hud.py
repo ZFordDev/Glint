@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 
@@ -15,6 +16,8 @@ from src.core.update import is_newer, latest_version
 from src.core.version import glint_version
 from src.ui.editor import EDGE, WINDOW_GRAB, EditBar, LayoutEditor
 from src.ui.layout import DEFAULT_LAYOUT, create_widgets, load_layout, save_layout
+
+logger = logging.getLogger(__name__)
 
 
 class SensorWorker(QThread):
@@ -83,6 +86,7 @@ class GlassHUD(QWidget):
         # ZFordDev: retain workers and a visible application until shutdown has actually joined both threads.
         self._shutting_down = False
         self._shutdown_notice = None
+        self._save_notice = None
         self._shutdown_timer = QTimer(self, interval=50)
         self._shutdown_timer.timeout.connect(self._finish_shutdown)
         flags = Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
@@ -123,7 +127,8 @@ class GlassHUD(QWidget):
         if not self.editor.active:
             return
         if save:
-            save_layout(self.widgets, self.width(), self.height(), self.settings["layout"])
+            if not self._save_layout():
+                return
         else:
             self._restore_snapshot()
         self.editor.stop()
@@ -139,8 +144,37 @@ class GlassHUD(QWidget):
         for widget in self.widgets:
             widget.set_theme(self.theme)
         self.resize(layout["width"], layout["height"])
-        save_layout(self.widgets, self.width(), self.height(), self.settings["layout"])
+        self._save_layout()
         self.update()
+
+    def _show_save_error(self, item: str, error: OSError, *, exiting: bool = False) -> None:
+        logger.warning("Glint could not save its %s: %s", item, error)
+        if self._save_notice is None:
+            self._save_notice = QMessageBox(QMessageBox.Icon.Warning, "Glint", "", parent=self)
+            self._save_notice.setModal(False)
+        notice = self._save_notice
+        notice.setText(f"Glint could not save its {item}.")
+        if exiting:
+            notice.setInformativeText("Glint will close without saving the current layout.")
+            notice.exec()
+        else:
+            notice.setInformativeText("Glint is still running. You can try again.")
+            notice.show()
+
+    def _save_settings(self, settings: dict) -> dict | None:
+        try:
+            return save_settings(settings)
+        except OSError as error:
+            self._show_save_error("settings", error)
+            return None
+
+    def _save_layout(self, *, exiting: bool = False) -> bool:
+        try:
+            save_layout(self.widgets, self.width(), self.height(), self.settings["layout"])
+        except OSError as error:
+            self._show_save_error("layout", error, exiting=exiting)
+            return False
+        return True
 
     def _restore_snapshot(self) -> None:
         snapshot = self.editor.snapshot
@@ -167,7 +201,10 @@ class GlassHUD(QWidget):
         self.update()
 
     def apply_settings(self, settings: dict) -> None:
-        self.settings = save_settings(settings)
+        saved = self._save_settings(settings)
+        if saved is None:
+            return
+        self.settings = saved
         self.theme = build_theme(self.settings["theme"], self.settings.get("custom_theme", {}))
         self.setWindowOpacity(self.settings["opacity"])
         self.sensor_worker.interval_ms = self.settings["refresh_interval_ms"]
@@ -346,7 +383,7 @@ class GlassHUD(QWidget):
             return
         self.drag_pos = None
         self.settings["window"] = {"x": self.x(), "y": self.y()}
-        save_settings(self.settings)
+        self._save_settings(self.settings)
 
     def keyPressEvent(self, event) -> None:
         if self.editor.active and event.key() == Qt.Key.Key_Escape:
@@ -398,7 +435,7 @@ class GlassHUD(QWidget):
             self.exit_edit_mode(save=False)
         # Single exit path so the layout is saved whether the user exits from
         # the HUD context menu or the tray menu.
-        save_layout(self.widgets, self.width(), self.height(), self.settings["layout"])
+        self._save_layout(exiting=True)
         if self.tray is not None:
             # Let the platform release the tray icon before the interpreter
             # teardown, matching the tray menu's exit path. QSystemTrayIcon's
