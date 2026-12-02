@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import threading
+import time
 
-from PyQt6.QtCore import QRectF, Qt, QThread, pyqtSignal
+from PyQt6.QtCore import QRectF, Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QFont, QLinearGradient, QPainter, QPen
-from PyQt6.QtWidgets import QApplication, QMenu, QWidget
+from PyQt6.QtWidgets import QApplication, QMenu, QMessageBox, QWidget
 
 from src.core.settings_storage import load_settings, save_settings
 from src.core.theme import build_theme, color
@@ -27,10 +28,13 @@ class SensorWorker(QThread):
         self._stop = threading.Event()
 
     def run(self) -> None:
+        # ZFordDev: a stop requested before startup must not begin sensor discovery.
+        if self._stop.is_set():
+            return
         from src.core.sensors import SensorReader  # imported in the worker thread; owns its COM objects
 
         reader = SensorReader()
-        while True:
+        while not self._stop.is_set():
             data = reader.get_all(stop=self._stop)
             if self._stop.is_set():
                 break
@@ -54,8 +58,12 @@ class UpdateChecker(QThread):
         self._stop = threading.Event()
 
     def run(self) -> None:
-        while True:
-            self.checked.emit(is_newer(latest_version(), glint_version()))
+        # ZFordDev: cancellation can arrive during the request, so check again before publishing its result.
+        while not self._stop.is_set():
+            available = is_newer(latest_version(), glint_version())
+            if self._stop.is_set():
+                break
+            self.checked.emit(available)
             if self._stop.wait(self.CHECK_INTERVAL_MS / 1000):
                 break
 
@@ -72,6 +80,11 @@ class GlassHUD(QWidget):
         self.widgets = create_widgets(self.layout_data)
         self.drag_pos = None
         self.settings_window = None
+        # ZFordDev: retain workers and a visible application until shutdown has actually joined both threads.
+        self._shutting_down = False
+        self._shutdown_notice = None
+        self._shutdown_timer = QTimer(self, interval=50)
+        self._shutdown_timer.timeout.connect(self._finish_shutdown)
         flags = Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
         bottom_hint = getattr(Qt.WindowType, "WindowStaysOnBottomHint", None)
         if bottom_hint is not None:
@@ -170,20 +183,42 @@ class GlassHUD(QWidget):
         self.update()
 
     def start_update_checker(self) -> None:
-        if self.update_worker is not None:
+        if self._shutting_down or self.update_worker is not None:
             return
         self.update_worker = UpdateChecker()
         self.update_worker.checked.connect(self._on_update_check)
+        self.update_worker.finished.connect(self._update_checker_finished)
         self.update_worker.start(QThread.Priority.LowPriority)
 
     def stop_update_checker(self) -> None:
-        if self.update_worker is None:
+        # ZFordDev: keep the reference until completion without blocking the settings window.
+        if self.update_worker is not None:
+            self.update_worker.stop()
+
+    def _update_checker_finished(self) -> None:
+        worker = self.update_worker
+        if worker is None:
             return
-        self.update_worker.stop()
-        self.update_worker.wait(5000)
+        # ZFordDev: finished can precede native thread cleanup; only release a successfully joined worker.
+        if not worker.wait(0):
+            QTimer.singleShot(10, self._update_checker_finished)
+            return
         self.update_worker = None
+        # ZFordDev: only restart a cancelled checker when notifications were re-enabled while it was stopping.
+        if not self._shutting_down and worker._stop.is_set() and self.settings.get("check_updates", False):
+            self.start_update_checker()
 
     def _on_update_check(self, available: bool) -> None:
+        # ZFordDev: queued results from cancelled or replaced checkers must not restore an update notification.
+        worker = self.update_worker
+        if (
+            self._shutting_down
+            or not self.settings.get("check_updates", False)
+            or worker is None
+            or self.sender() is not worker
+            or worker._stop.is_set()
+        ):
+            return
         self.update_available = available
         if self.tray is not None:
             self.tray.set_update_available(available)
@@ -320,11 +355,44 @@ class GlassHUD(QWidget):
             return
         super().keyPressEvent(event)
 
+    def closeEvent(self, event) -> None:
+        # ZFordDev: closing the HUD during a stalled exit must not leave an invisible process behind.
+        if self._shutting_down and self._shutdown_timer.isActive():
+            event.ignore()
+            return
+        super().closeEvent(event)
+
     def shutdown(self) -> None:
-        # Stop sampling first so exit never races an in-flight probe.
+        # ZFordDev: signal both workers before attempting either join, and keep the GUI responsive while waiting.
+        if self._shutting_down:
+            return
+        self._shutting_down = True
+        self._shutdown_started = time.monotonic()
         self.sensor_worker.stop()
-        self.sensor_worker.wait(5000)
         self.stop_update_checker()
+        self.show()
+        self._shutdown_timer.start()
+        self._finish_shutdown()
+
+    def _finish_shutdown(self) -> None:
+        sensor_finished = self.sensor_worker.wait(0)
+        update_finished = self.update_worker is None or self.update_worker.wait(0)
+        if not sensor_finished or not update_finished:
+            # ZFordDev: a stuck provider must leave a visible explanation, never a hidden process or forced thread kill.
+            if self._shutdown_notice is None and time.monotonic() - self._shutdown_started >= 5:
+                self._shutdown_notice = QMessageBox(
+                    self,
+                    windowTitle="Glint is waiting to exit",
+                    text="A system provider or update request has not finished.\n\n"
+                    "Glint will stay open and responsive until it finishes. "
+                    "If it does not recover, use your operating system's process manager to close Glint.",
+                )
+                self._shutdown_notice.show()
+            return
+        self._shutdown_timer.stop()
+        if self._shutdown_notice is not None:
+            self._shutdown_notice.close()
+        self.update_worker = None
         if self.editor.active:
             # Uncommitted edits must not leak into the layout on exit.
             self.exit_edit_mode(save=False)
