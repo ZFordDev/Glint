@@ -11,6 +11,8 @@ from src.core.settings_storage import config_dir
 from src.ui.widgets import WIDGET_TYPES, BaseWidget
 
 GEOMETRY_FIELDS = ("x", "y", "width", "height")
+# ZFordDev: allow an 8K-wide HUD while keeping geometry well below Qt's overflow and huge-window limits.
+MAX_GEOMETRY = 8192
 
 DEFAULT_LAYOUT: dict[str, Any] = {
     "schema_version": 1,
@@ -33,17 +35,22 @@ def layout_path(name: str = "default") -> Path:
 
 
 def _is_number(value: object) -> bool:
-    # bool is an int subclass but is never valid geometry.
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    # ZFordDev: bounds also reject NaN, infinity and huge integers without converting them to floats.
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and -MAX_GEOMETRY <= value <= MAX_GEOMETRY
 
 
 def _valid_widget(definition: object) -> bool:
     """Accept only widget entries whose geometry fields will not crash QRectF."""
-    if not isinstance(definition, dict) or definition.get("type") not in WIDGET_TYPES:
+    # ZFordDev: malformed type values and reserved constructor arguments must not discard otherwise valid widgets.
+    if not isinstance(definition, dict) or "self" in definition or not isinstance(definition.get("type"), str):
+        return False
+    if definition["type"] not in WIDGET_TYPES:
         return False
     for field in GEOMETRY_FIELDS:
-        if field in definition and not _is_number(definition[field]):
-            return False
+        if field in definition:
+            value = definition[field]
+            if not _is_number(value) or (field in ("width", "height") and value <= 0):
+                return False
     disk = definition.get("disk")
     return disk is None or isinstance(disk, str)
 
@@ -54,9 +61,19 @@ def load_layout(name: str = "default", path: Path | None = None) -> dict[str, An
         data = json.loads(target.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or not isinstance(data.get("widgets"), list):
             raise TypeError  # caught below so wrong shapes fall back instead of escaping
-        data["widgets"] = [item for item in data["widgets"] if _valid_widget(item)]
+        # ZFordDev: invalid dimensions use their defaults without losing valid widget definitions.
+        for field in ("width", "height"):
+            value = data.get(field)
+            if not _is_number(value) or value < 1:
+                data[field] = DEFAULT_LAYOUT[field]
+        widgets = data["widgets"]
+        data["widgets"] = [item for item in widgets if _valid_widget(item)]
+        # ZFordDev: recover an entirely malformed list, but keep a deliberately empty layout empty.
+        if widgets and not data["widgets"]:
+            data["widgets"] = deepcopy(DEFAULT_LAYOUT["widgets"])
         return data
-    except (OSError, json.JSONDecodeError, ValueError, TypeError):  # TypeError: malformed shape above
+    except (OSError, json.JSONDecodeError, ValueError, TypeError, RecursionError):
+        # ZFordDev: deeply nested corrupt JSON uses the same recovery path as other malformed layouts.
         return deepcopy(DEFAULT_LAYOUT)
 
 

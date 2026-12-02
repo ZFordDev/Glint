@@ -1,11 +1,12 @@
 import json
 import time
 from unittest.mock import Mock, patch
+import pytest
 
 from src.core.sensors import SensorReader
 from src.core.settings_storage import DEFAULT_SETTINGS, load_settings, save_settings
 from src.core.theme import build_theme, load_theme
-from src.ui.layout import create_widgets, load_layout, save_layout
+from src.ui.layout import DEFAULT_LAYOUT, MAX_GEOMETRY, create_widgets, load_layout, save_layout
 
 
 def test_settings_round_trip_and_validation(tmp_path):
@@ -68,34 +69,75 @@ def test_layout_round_trip(tmp_path):
     assert [item["type"] for item in loaded["widgets"]] == [widget.widget_type for widget in widgets]
 
 
-def test_wrong_shape_layout_falls_back_to_defaults(tmp_path):
-    # Regression: a valid-JSON layout with a non-list "widgets" used to raise
-    # an uncaught TypeError instead of falling back.
+@pytest.mark.parametrize("payload", ['{"widgets": 3}', "[" * 5000 + "]" * 5000])
+def test_malformed_layout_falls_back_to_defaults(tmp_path, payload):
+    # ZFordDev: invalid containers and excessive JSON nesting must use the existing default layout.
     target = tmp_path / "layout.json"
-    target.write_text('{"widgets": 3}', encoding="utf-8")
-    assert load_layout(path=target) == load_layout(path=tmp_path / "missing.json")
+    target.write_text(payload, encoding="utf-8")
+    assert load_layout(path=target) == DEFAULT_LAYOUT
+
+
+@pytest.mark.parametrize(
+    "value", [None, True, "bad", 0, -1, 0.5, float("nan"), float("inf"), MAX_GEOMETRY + 1, 10**400]
+)
+def test_invalid_layout_dimensions_use_defaults(tmp_path, value):
+    # ZFordDev: recover each bad dimension independently and retain valid widgets and the other dimension.
+    target = tmp_path / "layout.json"
+    for field in ("width", "height"):
+        target.write_text(
+            json.dumps({"width": 400, "height": 300, field: value, "widgets": [{"type": "cpu"}]}), encoding="utf-8"
+        )
+        loaded = load_layout(path=target)
+        assert loaded[field] == DEFAULT_LAYOUT[field]
+        assert loaded["height" if field == "width" else "width"] == (300 if field == "width" else 400)
+        assert loaded["widgets"] == [{"type": "cpu"}]
+
+
+@pytest.mark.parametrize("widgets", [[], [{"type": "unknown"}], [{"type": "cpu", "self": 0}]])
+def test_empty_and_entirely_invalid_widget_lists(tmp_path, widgets):
+    # ZFordDev: missing sizes get defaults, while only a nonempty invalid list restores the default widgets.
+    target = tmp_path / "layout.json"
+    target.write_text(json.dumps({"height": 300, "widgets": widgets}), encoding="utf-8")
+    loaded = load_layout(path=target)
+    assert (loaded["width"], loaded["height"]) == (280, 300)
+    assert loaded["widgets"] == (DEFAULT_LAYOUT["widgets"] if widgets else [])
 
 
 def test_malformed_widget_entries_are_dropped(tmp_path):
-    # Regression: non-numeric geometry crashed QRectF during instantiation.
+    # ZFordDev: filter unsafe geometry and constructor options while preserving valid fractional, unclipped geometry.
     target = tmp_path / "layout.json"
     target.write_text(
         json.dumps(
             {
-                "width": 280,
-                "height": 290,
+                "width": MAX_GEOMETRY,
+                "height": 1,
                 "widgets": [
                     {"type": "cpu", "x": "abc", "y": 30, "width": 236, "height": 38},
                     {"type": "ram", "x": 22, "y": True, "width": 236, "height": 38},
                     {"type": "disk", "x": 22, "y": 72, "width": 236, "height": 38, "disk": 7},
-                    {"type": "network", "x": 22, "y": 244, "width": 236, "height": 28},
+                    {"type": []},
+                    {"type": {}},
+                    {"type": "cpu", "self": 0},
+                    {"type": "cpu", "x": float("nan")},
+                    {"type": "cpu", "y": float("inf")},
+                    {"type": "cpu", "x": -MAX_GEOMETRY - 1},
+                    {"type": "cpu", "x": 10**400},
+                    {"type": "cpu", "width": MAX_GEOMETRY + 1},
+                    {"type": "cpu", "width": -1},
+                    {"type": "cpu", "height": 0},
+                    {"type": "network", "x": -10.5, "y": MAX_GEOMETRY, "width": MAX_GEOMETRY, "height": 0.5},
+                    {"type": "cpu", "x": -MAX_GEOMETRY},
                 ],
             }
         ),
         encoding="utf-8",
     )
-    widgets = create_widgets(load_layout(path=target))
-    assert [widget.widget_type for widget in widgets] == ["network"]
+    loaded = load_layout(path=target)
+    assert (loaded["width"], loaded["height"]) == (MAX_GEOMETRY, 1)
+    widgets = create_widgets(loaded)
+    assert [widget.widget_type for widget in widgets] == ["network", "cpu"]
+    assert widgets[0].bounds.getRect() == (-10.5, MAX_GEOMETRY, MAX_GEOMETRY, 0.5)
+    assert widgets[1].bounds.x() == -MAX_GEOMETRY
 
 
 def test_network_throughput_is_delta_per_second():
