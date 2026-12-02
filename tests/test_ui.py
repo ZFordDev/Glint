@@ -154,6 +154,10 @@ def test_hud_shutdown_saves_layout(monkeypatch):
     monkeypatch.setattr("src.ui.hud.QApplication.instance", staticmethod(lambda: Mock()))
     hud, saved = _make_hud(monkeypatch)
     hud.shutdown()
+    # ZFordDev: complete the deferred shutdown once the sensor thread has joined.
+    assert hud.sensor_worker.wait(5000)
+    if hud._shutdown_timer.isActive():
+        hud._finish_shutdown()
     assert len(saved) == 1  # Regression: every exit path must persist the layout.
     assert not hud.sensor_worker.isRunning()  # Sampling must stop before quit.
     app.processEvents()
