@@ -76,7 +76,8 @@ jobs:
           - os: windows-latest
             asset: glint-windows-x86_64
             archive: zip
-          - os: macos-14
+          # ZFordDev: use the supported macOS 15 Apple Silicon runner for the ARM64 archive.
+          - os: macos-15
             asset: glint-macos-arm64
             archive: zip
           - os: macos-15-intel
