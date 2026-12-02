@@ -1,12 +1,16 @@
 import json
 import time
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
+
+import psutil
 import pytest
 
 from src.core.sensors import SensorReader
 from src.core.settings_storage import DEFAULT_SETTINGS, load_settings, save_settings
 from src.core.theme import build_theme, load_theme
 from src.ui.layout import DEFAULT_LAYOUT, MAX_GEOMETRY, create_widgets, load_layout, save_layout
+from src.ui.widgets.metrics import _rate
 
 
 def test_settings_round_trip_and_validation(tmp_path):
@@ -140,15 +144,120 @@ def test_malformed_widget_entries_are_dropped(tmp_path):
     assert widgets[1].bounds.x() == -MAX_GEOMETRY
 
 
-def test_network_throughput_is_delta_per_second():
+@pytest.mark.parametrize("failure", [None, OSError(), psutil.AccessDenied()])
+def test_network_throughput_resets_baseline_after_failure(failure):
+    # ZFordDev: construction does no counter I/O, and recovery requires a fresh pair of successful reads.
     first = Mock(bytes_sent=100, bytes_recv=200)
     second = Mock(bytes_sent=1124, bytes_recv=2248)
     with (
-        patch("src.core.sensors.psutil.net_io_counters", side_effect=[first, second]),
-        patch("src.core.sensors.time.monotonic", side_effect=[10.0, 12.0]),
+        patch(
+            "src.core.sensors.psutil.net_io_counters", side_effect=[first, second, failure, first, second]
+        ) as counters,
+        patch("src.core.sensors.time.monotonic", side_effect=[10.0, 12.0, 14.0, 16.0, 18.0]),
     ):
         reader = SensorReader()
+        counters.assert_not_called()
+        unavailable = {"upload": None, "download": None}
+        assert reader._network_rates() == unavailable
         assert reader._network_rates() == {"upload": 512.0, "download": 1024.0}
+        assert reader._network_rates() == unavailable
+        assert reader._network_rates() == unavailable
+        assert reader._network_rates() == {"upload": 512.0, "download": 1024.0}
+
+
+@pytest.mark.parametrize("error", [OSError, psutil.AccessDenied])
+@pytest.mark.parametrize(
+    "function, failed_key",
+    [
+        ("cpu_percent", "cpu"),
+        ("virtual_memory", "ram"),
+        ("disk_partitions", "disks"),
+        ("disk_usage", "disks"),
+        ("net_io_counters", "network"),
+        ("sensors_temperatures", "temps"),
+    ],
+)
+def test_sensor_failures_preserve_other_readings_and_recover(function, failed_key, error):
+    from src.core import sensors
+    from src.ui.hud import SensorWorker
+
+    # ZFordDev: run the unchanged polling loop through a failed sample and two recovery samples.
+    providers = {
+        "cpu_percent": 25.0,
+        "virtual_memory": SimpleNamespace(percent=40.0),
+        "disk_partitions": [SimpleNamespace(opts="", device="C:", mountpoint="C:")],
+        "disk_usage": SimpleNamespace(percent=60.0),
+        "net_io_counters": SimpleNamespace(bytes_sent=100, bytes_recv=200),
+        "sensors_temperatures": {"cpu": [SimpleNamespace(label="core", current=45.0)]},
+    }
+    reads = {name: Mock(return_value=value) for name, value in providers.items()}
+    gpu = {"usage": 30.0, "temperature": None}
+    frames = []
+    worker = SensorWorker(50)
+
+    def receive(data):
+        frames.append(data)
+        if len(frames) == 3:
+            worker.stop()
+
+    worker.ready.connect(receive)
+    with (
+        patch.multiple(sensors.psutil, create=True, **reads),
+        patch.object(sensors.platform, "system", return_value="Linux"),
+        patch.object(SensorReader, "_gpu", return_value=gpu),
+    ):
+        reader = SensorReader()
+        reader.get_all()  # Establish a healthy baseline before the injected failure.
+        reads[function].side_effect = [error(), providers[function], providers[function]]
+        with patch.object(sensors, "SensorReader", return_value=reader):
+            worker.run()
+        expected = {
+            "cpu": 25.0,
+            "ram": 40.0,
+            "disks": {"C:": 60.0},
+            "temps": {"cpu": 45.0, "gpu": None},
+            "gpu": gpu,
+            "network": {"upload": 0.0, "download": 0.0},
+        }
+        unavailable = {
+            "cpu": None,
+            "ram": None,
+            "disks": {},
+            "temps": {"cpu": None, "gpu": None},
+            "network": {"upload": None, "download": None},
+        }
+        assert frames[0] == expected | {failed_key: unavailable[failed_key]}
+        assert frames[1] == expected | ({"network": unavailable["network"]} if failed_key == "network" else {})
+        assert frames[2] == expected
+        # ZFordDev: unexpected programming errors must still escape instead of being reported as unavailable.
+        reads[function].side_effect = TypeError("unexpected programming error")
+        with pytest.raises(TypeError):
+            reader.get_all()
+
+
+@pytest.mark.parametrize("windows", [False, True])
+def test_temperatures_skip_bad_readings_and_keep_valid_ones(monkeypatch, windows):
+    from src.core import sensors
+
+    # ZFordDev: malformed entries must not hide later valid CPU or GPU readings from either temperature provider.
+    bad = [None, "invalid", float("nan"), float("inf"), 10**400]
+    groups = {"amdgpu": [SimpleNamespace(label="gpu", current=value) for value in bad + [65.0]]}
+    reader = SensorReader()
+    if windows:
+        readings = [SimpleNamespace(CurrentTemperature=value) for value in bad + [3000]]
+        monkeypatch.setattr(reader, "_thermal", lambda: Mock(MSAcpi_ThermalZoneTemperature=lambda: readings))
+    else:
+        groups["cpu"] = [SimpleNamespace(label="core", current=value) for value in bad + [55.0]]
+    monkeypatch.setattr(sensors.platform, "system", lambda: "Windows" if windows else "Linux")
+    monkeypatch.setattr(sensors.psutil, "sensors_temperatures", lambda **kwargs: groups, raising=False)
+    assert reader._temperatures() == {"cpu": 26.9 if windows else 55.0, "gpu": 65.0}
+
+
+def test_network_rate_formats_unavailable_and_valid_readings():
+    # ZFordDev: missing measurements must be distinct from a measured zero while retaining existing rate units.
+    assert _rate(None) == "Unavailable"
+    assert _rate(0) == "0.0 B/s"
+    assert _rate(1024) == "1.0 KB/s"
 
 
 def test_sensor_schema_is_stable_without_optional_hardware():
