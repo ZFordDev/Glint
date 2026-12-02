@@ -7,7 +7,7 @@ name = "glint-monitor"
 version = "1.0.5"
 description = "A Modern Painter-Rendered Desktop System Monitor"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 authors = [
     { name = "ZFordDev", email = "zforddev@gmail.com" }
 ]
