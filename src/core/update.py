@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import urllib.request
 from typing import Any
 
@@ -53,11 +54,13 @@ def releases_page_url() -> str | None:
     return f"https://github.com/{owner_repo}/releases/latest"
 
 
-def _version_tuple(version: str) -> tuple[int, ...] | None:
-    parts = tuple(part for part in version.split(".") if part.isdigit())
-    if not parts:
+def _version_key(version: str) -> tuple[tuple[int, ...], bool, int] | None:
+    # ZFordDev: compare the full release number first, then rank its final version above every candidate.
+    match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)+)(?:rc([0-9]+))?", version)
+    if match is None:
         return None
-    return tuple(int(part) for part in parts)
+    release, candidate = match.groups()
+    return tuple(map(int, release.split("."))), candidate is None, int(candidate or 0)
 
 
 def is_newer(latest: str | None, current: str | None) -> bool:
@@ -68,11 +71,11 @@ def is_newer(latest: str | None, current: str | None) -> bool:
     """
     if not latest or not current:
         return False
-    latest_tuple = _version_tuple(latest)
-    current_tuple = _version_tuple(current)
-    if latest_tuple is None or current_tuple is None:
+    latest_key = _version_key(latest)
+    current_key = _version_key(current)
+    if latest_key is None or current_key is None:
         return False
-    return latest_tuple > current_tuple
+    return latest_key > current_key
 
 
 def _fetch_json(url: str, timeout: float = 5.0) -> dict[str, Any] | None:
@@ -90,7 +93,12 @@ def latest_version() -> str | None:
     if url is None:
         return None
     payload = _fetch_json(url)
-    if payload is None:
+    # ZFordDev: automatic notifications only accept stable releases from GitHub's latest endpoint.
+    if payload is None or payload.get("prerelease"):
         return None
     tag = payload.get("tag_name")
-    return tag.lstrip("v") if isinstance(tag, str) and tag else None
+    if not isinstance(tag, str):
+        return None
+    version = tag.removeprefix("v")
+    key = _version_key(version)
+    return version if key is not None and key[1] else None

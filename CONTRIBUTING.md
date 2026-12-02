@@ -55,7 +55,13 @@ python -m pytest
 
 Also launch Glint and manually exercise the changed workflow. Platform-sensitive changes should be tested on Windows, macOS, and Linux when possible. If you cannot test a platform, say so clearly in the pull request.
 
-For UI changes, check HUD dragging, the independent Settings window, tray restoration, opacity, both built-in themes, customizable title text, layout editing, color overrides, update-notification settings, and behavior when optional sensor values are unavailable. For release changes, dispatch the GitHub Release workflow with `publish` set to `false`, or run the equivalent release-script validation locally. Never publish rehearsal artifacts.
+For UI changes, check HUD dragging, the independent Settings window, tray restoration, opacity, both built-in themes, customizable title text, layout editing, color overrides, update-notification settings, and behavior when optional sensor values are unavailable.
+
+## Releases
+
+Set the version in `pyproject.toml` and push the matching `v` tag on that commit. For example, `1.0.8rc1` uses the tag `v1.0.8rc1` and publishes a GitHub prerelease. The final version `1.0.8` uses `v1.0.8` and becomes the latest stable release. Both go through the same checks and platform builds.
+
+To build artifacts for testing, run the GitHub Release workflow manually on the branch with the matching version and set `publish` to `false`. Set `publish` to `true` to build and publish an existing tag using its release channel. You can also check tag matching locally with `python scripts/release.py verify-tag v1.0.8rc1`.
 
 ## Pull requests
 
