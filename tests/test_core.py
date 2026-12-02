@@ -1,5 +1,6 @@
 import json
 import time
+from itertools import pairwise
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -429,6 +430,19 @@ def test_update_is_newer_matrix():
     assert is_newer("2.0.0", "1.9.9") is True
 
 
+def test_update_compares_release_candidates():
+    from src.core.update import is_newer
+
+    # ZFordDev: compare release numbers first, then candidate numbers, with the final version last.
+    versions = ["1.0.7", "1.0.8rc1", "1.0.8rc2", "1.0.8rc10", "1.0.8"]
+    for older, newer in pairwise(versions):
+        assert is_newer(newer, older)
+        assert not is_newer(older, newer)
+    assert not is_newer("1.0.8rc1", "1.0.8rc1")
+    assert not is_newer("1.0.9rc", "1.0.8")
+    assert is_newer("1.0.2.5", "1.0.2")  # Historical Glint tag.
+
+
 def test_update_urls_derived_from_pyproject():
     from src.core import update as update_module
 
@@ -480,6 +494,15 @@ def test_latest_version_strips_tag_prefix(monkeypatch):
 
     monkeypatch.setattr(update_module, "_fetch_json", lambda url: {"tag_name": "v1.0.5"})
     assert update_module.latest_version() == "1.0.5"
+
+
+@pytest.mark.parametrize("payload", [{"tag_name": "v1.0.8rc1"}, {"tag_name": "v1.0.8", "prerelease": True}])
+def test_latest_version_ignores_prereleases(monkeypatch, payload):
+    from src.core import update as update_module
+
+    # ZFordDev: neither a candidate tag nor a prerelease flag can trigger a stable update notification.
+    monkeypatch.setattr(update_module, "_fetch_json", lambda url: payload)
+    assert update_module.latest_version() is None
 
 
 def test_latest_version_failure_never_nags(monkeypatch):

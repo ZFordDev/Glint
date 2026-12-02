@@ -51,7 +51,7 @@ fits your desktop, and get back to what you were doing.
 
 ## Download
 
-Grab the archive for your system from the [Glint release portal](https://zforddev.github.io/Glint), which presents the latest GitHub Release in a readable format:
+Grab the latest stable archive for your system from the [Glint release portal](https://zforddev.github.io/Glint). Release candidates are available on the [GitHub Releases page](https://github.com/ZFordDev/Glint/releases).
 
 | Platform | Release asset |
 | --- | --- |
@@ -146,7 +146,7 @@ The test workflow runs on Windows, macOS and Linux for every pull request and pu
 
 Glint is stable and ready for everyday use on Windows, macOS and Linux.
 
-The project is intentionally kept simple. There are no accounts or background services, and Glint never downloads or installs updates itself. Optional update notifications are disabled by default; when enabled, Glint checks GitHub for a newer release and lets you open the release portal when one is available.
+The project is intentionally kept simple. There are no accounts or background services, and Glint never downloads or installs updates itself. Optional update notifications are disabled by default. When enabled, Glint checks GitHub for a newer stable release and lets you open its release page when one is available.
 
 Every release is built and tested through GitHub Actions across Windows, macOS and Linux, with formatting, linting, tests and version checks completed before the release archives are created.
 

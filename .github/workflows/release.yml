@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: v-prefixed version to validate
+        description: v-prefixed version, such as v1.0.8 or v1.0.8rc1
         required: true
         type: string
       publish:
@@ -25,12 +25,14 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.release.outputs.channel }}
     steps:
       - name: Check out tagged release
         if: github.event_name == 'push' || inputs.publish
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ format('refs/tags/{0}', inputs.tag || github.ref_name) }}
       - name: Check out rehearsal source
         if: github.event_name == 'workflow_dispatch' && !inputs.publish
         uses: actions/checkout@v7
@@ -49,7 +51,21 @@ jobs:
           ruff check .
           QT_QPA_PLATFORM=offscreen python -m pytest
       - name: Verify tag matches project version
-        run: python scripts/release.py verify-tag "${{ inputs.tag || github.ref_name }}"
+        id: release
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          python scripts/release.py verify-tag "$RELEASE_TAG"
+          # ZFordDev: derive the channel only after the tag matches the package version.
+          if [[ "$RELEASE_TAG" =~ ^v[0-9]+(\.[0-9]+)+rc[0-9]+$ ]]; then
+            echo "channel=prerelease" >> "$GITHUB_OUTPUT"
+          elif [[ "$RELEASE_TAG" =~ ^v[0-9]+(\.[0-9]+)+$ ]]; then
+            echo "channel=stable" >> "$GITHUB_OUTPUT"
+          else
+            echo "Unsupported release tag: $RELEASE_TAG" >&2
+            exit 1
+          fi
 
   build:
     needs: verify
@@ -75,7 +91,7 @@ jobs:
         if: github.event_name == 'push' || inputs.publish
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ format('refs/tags/{0}', inputs.tag || github.ref_name) }}
       - name: Check out rehearsal source
         if: github.event_name == 'workflow_dispatch' && !inputs.publish
         uses: actions/checkout@v7
@@ -96,7 +112,7 @@ jobs:
           retention-days: 7
 
   publish:
-    needs: build
+    needs: [verify, build]
     if: github.event_name == 'push' || inputs.publish
     runs-on: ubuntu-latest
     permissions:
@@ -104,10 +120,11 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      RELEASE_CHANNEL: ${{ needs.verify.outputs.channel }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ format('refs/tags/{0}', inputs.tag || github.ref_name) }}
       - name: Download native bundles
         uses: actions/download-artifact@v8
         with:
@@ -116,4 +133,12 @@ jobs:
       - name: Generate checksums
         run: python scripts/release.py checksums release-assets
       - name: Publish GitHub Release
-        run: gh release create "$RELEASE_TAG" release-assets/* --verify-tag --generate-notes --latest
+        shell: bash
+        run: |
+          # ZFordDev: keep release candidates out of the latest stable release channel.
+          case "$RELEASE_CHANNEL" in
+            prerelease) flags=(--prerelease --latest=false) ;;
+            stable) flags=(--latest) ;;
+            *) echo "Unsupported release channel: $RELEASE_CHANNEL" >&2; exit 1 ;;
+          esac
+          gh release create "$RELEASE_TAG" release-assets/* --verify-tag --generate-notes "${flags[@]}"
