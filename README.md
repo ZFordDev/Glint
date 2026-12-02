@@ -113,7 +113,7 @@ Wayland compositors may also prevent applications from forcing the HUD below oth
 
 Want to poke around under the hood?
 
-Glint requires Python 3.10 or later and a graphical desktop session.
+Glint requires Python 3.12 or later and a graphical desktop session.
 
 ```bash
 git clone https://github.com/ZFordDev/Glint.git

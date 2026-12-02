@@ -13,7 +13,7 @@ Please report security vulnerabilities through the private process in [SECURITY.
 
 ## Development setup
 
-Glint requires Python 3.10 or later and a graphical desktop session.
+Glint requires Python 3.12 or later and a graphical desktop session.
 
 ```bash
 git clone https://github.com/ZFordDev/Glint.git

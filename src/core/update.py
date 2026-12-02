@@ -10,7 +10,7 @@ from src.core.version import PYPROJECT, glint_version
 
 try:
     import tomllib
-except ModuleNotFoundError:  # Python 3.10 support
+except ModuleNotFoundError:  # Python 3.12 support
     import tomli as tomllib  # type: ignore[no-redef]
 
 
