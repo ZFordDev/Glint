@@ -46,7 +46,10 @@ class GpuUsageWidget(BaseWidget):
         self.draw_bar(painter, "GPU", self.data.get("gpu", {}).get("usage"))
 
 
-def _rate(value: float) -> str:
+def _rate(value: float | None) -> str:
+    # ZFordDev: unavailable or warming-up counters are not measurements of zero traffic.
+    if value is None:
+        return "Unavailable"
     units = ("B/s", "KB/s", "MB/s", "GB/s")
     for unit in units:
         if value < 1024 or unit == units[-1]:
@@ -65,5 +68,5 @@ class NetworkWidget(BaseWidget):
         painter.drawText(
             int(self.bounds.x()),
             int(self.bounds.y() + 17),
-            f"Network   ↓ {_rate(network.get('download', 0))}   ↑ {_rate(network.get('upload', 0))}",
+            f"Network   ↓ {_rate(network.get('download'))}   ↑ {_rate(network.get('upload'))}",
         )
