@@ -48,6 +48,7 @@ def test_settings_save_failure_leaves_window_usable(window, tmp_path):
     window.apply_settings({**window.settings, "title": "Retry"})
     assert settings_storage.load_settings()["title"] == "Retry"
     assert window.settings["title"] == "Retry"
+    assert not notice.isVisible()
 
 
 def test_layout_save_failure_keeps_edits_for_retry(window, tmp_path):
@@ -62,29 +63,45 @@ def test_layout_save_failure_keeps_edits_for_retry(window, tmp_path):
 
     assert window.editor.active
     assert (tmp_path / "default_layout.json").read_bytes() == original
-    assert "layout" in window.findChild(QMessageBox).text()
+    notice = window.findChild(QMessageBox)
+    assert "layout" in notice.text()
+
+    window.apply_settings({**window.settings, "title": "Settings still save"})
+    assert notice.isVisible()
 
     blocker.rmdir()
     window.exit_edit_mode(save=True)
     assert not window.editor.active
     assert layout.load_layout()["width"] == window.width()
+    assert not notice.isVisible()
 
 
-def test_shutdown_continues_after_layout_save_error(window, tmp_path, monkeypatch):
+@pytest.mark.parametrize("existing_warning", [False, True])
+def test_shutdown_continues_after_layout_save_error(window, tmp_path, monkeypatch, existing_warning):
+    runtime_notice = None
+    if existing_warning:
+        (tmp_path / "settings.tmp").mkdir()
+        window.apply_settings({**window.settings, "title": "Unsaved"})
+        runtime_notice = window.findChild(QMessageBox)
+        assert runtime_notice.isVisible()
+
     (tmp_path / "default_layout.tmp").mkdir()
     quit_app = Mock()
     monkeypatch.setattr(app, "quit", quit_app)
     notices = []
 
     def acknowledge():
-        notice = window.findChild(QMessageBox)
+        modal = app.activeModalWidget()
+        notice = next((box for box in window.findChildren(QMessageBox) if box.isVisible()), None)
         if notice is not None:
-            notices.append(notice.informativeText())
+            notices.append((notice is modal, notice is not runtime_notice, notice.informativeText()))
             notice.accept()
 
     QTimer.singleShot(0, acknowledge)
     window.shutdown()
 
-    assert notices == ["Glint will close without saving the current layout."]
+    assert notices == [(True, True, "Glint will close without saving the current layout.")]
+    if runtime_notice is not None:
+        assert not runtime_notice.isVisible()
     assert not window._shutdown_timer.isActive()
     quit_app.assert_called_once_with()

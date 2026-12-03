@@ -87,6 +87,7 @@ class GlassHUD(QWidget):
         self._shutting_down = False
         self._shutdown_notice = None
         self._save_notice = None
+        self._save_notice_item = None
         self._shutdown_timer = QTimer(self, interval=50)
         self._shutdown_timer.timeout.connect(self._finish_shutdown)
         flags = Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
@@ -149,24 +150,36 @@ class GlassHUD(QWidget):
 
     def _show_save_error(self, item: str, error: OSError, *, exiting: bool = False) -> None:
         logger.warning("Glint could not save its %s: %s", item, error)
+        message = f"Glint could not save its {item}."
+        if exiting:
+            if self._save_notice is not None:
+                self._save_notice.close()
+            notice = QMessageBox(QMessageBox.Icon.Warning, "Glint", message, parent=self)
+            notice.setInformativeText("Glint will close without saving the current layout.")
+            notice.exec()
+            return
+
         if self._save_notice is None:
             self._save_notice = QMessageBox(QMessageBox.Icon.Warning, "Glint", "", parent=self)
             self._save_notice.setModal(False)
-        notice = self._save_notice
-        notice.setText(f"Glint could not save its {item}.")
-        if exiting:
-            notice.setInformativeText("Glint will close without saving the current layout.")
-            notice.exec()
-        else:
-            notice.setInformativeText("Glint is still running. You can try again.")
-            notice.show()
+        self._save_notice_item = item
+        self._save_notice.setText(message)
+        self._save_notice.setInformativeText("Glint is still running. You can try again.")
+        self._save_notice.show()
+
+    def _dismiss_save_error(self, item: str) -> None:
+        if self._save_notice is not None and self._save_notice_item == item:
+            self._save_notice.close()
+            self._save_notice_item = None
 
     def _save_settings(self, settings: dict) -> dict | None:
         try:
-            return save_settings(settings)
+            saved = save_settings(settings)
         except OSError as error:
             self._show_save_error("settings", error)
             return None
+        self._dismiss_save_error("settings")
+        return saved
 
     def _save_layout(self, *, exiting: bool = False) -> bool:
         try:
@@ -174,6 +187,7 @@ class GlassHUD(QWidget):
         except OSError as error:
             self._show_save_error("layout", error, exiting=exiting)
             return False
+        self._dismiss_save_error("layout")
         return True
 
     def _restore_snapshot(self) -> None:
