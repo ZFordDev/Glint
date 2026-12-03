@@ -115,6 +115,12 @@ class TrayManager:
             self.startup_action.setChecked(not enabled)
 
     def show_hud(self) -> None:
+        screen = self.app.primaryScreen()
+        if screen is not None:
+            # ZFordDev: Bring Glint back when its old monitor is gone.
+            frame = self.hud.frameGeometry()
+            frame.moveCenter(screen.availableGeometry().center())
+            self.hud.move(frame.topLeft())
         self.hud.show()
         self.hud.raise_()
         self.hud.activateWindow()
