@@ -77,6 +77,8 @@ On Windows, launch `Glint.exe`. On macOS and Linux, launch `Glint`. Release chec
 | Double-click the tray icon | Show and raise the HUD |
 | Open the tray menu | Show Glint, open Settings, manage autostart, or exit |
 
+If Glint goes missing after you disconnect a monitor, select **Show Glint** in the tray menu to center it on your primary display.
+
 Settings and layouts are stored in your operating system's application configuration directory.
 Glint shows a warning when a save fails. You can retry a settings or layout save while Glint is running. If the layout save fails on exit, dismiss the warning to close Glint.
 
