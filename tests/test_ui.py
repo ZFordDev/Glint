@@ -231,3 +231,20 @@ def test_hardware_acceleration_kept_when_not_low_spec(monkeypatch):
     )
     app_module._maybe_disable_hardware_acceleration()
     assert calls == []
+
+
+def test_autostart_escapes_unusual_paths(monkeypatch):
+    from src.ui.tray import TrayManager
+
+    unusual = r"C:\Apps\Glint&Tools\python.exe"
+    monkeypatch.setattr(
+        TrayManager,
+        "_launch_arguments",
+        staticmethod(lambda: [unusual]),
+    )
+
+    monkeypatch.setattr("src.ui.tray.platform.system", lambda: "Windows")
+    assert TrayManager._startup_content() == f'@start "" "{unusual}"\n'
+
+    monkeypatch.setattr("src.ui.tray.platform.system", lambda: "Darwin")
+    assert "<string>C:\\Apps\\Glint&amp;Tools\\python.exe</string>" in (TrayManager._startup_content())

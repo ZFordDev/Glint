@@ -5,6 +5,7 @@ import platform
 import sys
 import webbrowser
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from PyQt6.QtCore import QStandardPaths
 from PyQt6.QtGui import QAction, QIcon
@@ -16,24 +17,29 @@ from src.core.update import releases_page_url
 class TrayManager:
     def __init__(self, app, hud) -> None:
         self.app, self.hud = app, hud
-        # Resolved inside the package so source checkouts, wheels, and frozen
-        # bundles all find it without install-specific path logic.
+
+        # Resolve the icon relative to the package.
         icon = Path(__file__).parents[1] / "assets" / "icon.svg"
         self.tray = QSystemTrayIcon(QIcon(str(icon)), app)
+
         menu = QMenu()
         menu.addAction("Show Glint", self.show_hud)
         menu.addAction("Settings", hud.open_settings)
         menu.addAction("Edit Layout", hud.enter_edit_mode)
+
         self.get_update_action = QAction("Get update", menu)
         self.get_update_action.triggered.connect(self.open_releases)
         self.get_update_action.setVisible(False)
         menu.addAction(self.get_update_action)
+
         self.startup_action = QAction("Run on Startup", menu, checkable=True)
         self.startup_action.setChecked(self.startup_path().exists())
         self.startup_action.triggered.connect(self.toggle_startup)
         menu.addAction(self.startup_action)
+
         menu.addSeparator()
         menu.addAction("Exit", self.exit_app)
+
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(self.on_activated)
         self.tray.show()
@@ -44,8 +50,10 @@ class TrayManager:
             return (
                 Path(os.environ.get("APPDATA", Path.home())) / "Microsoft/Windows/Start Menu/Programs/Startup/Glint.cmd"
             )
+
         if platform.system() == "Darwin":
             return Path.home() / "Library/LaunchAgents/dev.zford.glint.plist"
+
         return (
             Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.ConfigLocation))
             / "autostart/glint.desktop"
@@ -57,6 +65,7 @@ class TrayManager:
         # must go through the interpreter with -m src.
         if getattr(sys, "frozen", False):
             return [sys.executable]
+
         return [sys.executable, "-m", "src"]
 
     @staticmethod
@@ -65,31 +74,43 @@ class TrayManager:
         system = platform.system()
 
         def shell_quote(value: str) -> str:
-            # Only paths can contain spaces; flags like -m never need quoting.
-            return f'"{value}"' if " " in value else value
+            # Quote Windows paths containing spaces or shell metacharacters.
+            needs_quotes = " " in value
+
+            if system == "Windows":
+                needs_quotes = needs_quotes or any(char in value for char in "&|<>^()")
+
+            return f'"{value}"' if needs_quotes else value
 
         if system == "Windows":
             # @start swallows the first quoted token as a window title.
             return '@start "" ' + " ".join(shell_quote(arg) for arg in args) + "\n"
+
         if system == "Darwin":
-            entries = "".join(f"<string>{arg}</string>" for arg in args)
+            entries = "".join(f"<string>{escape(arg)}</string>" for arg in args)
             return (
-                '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>'
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<plist version="1.0"><dict>'
                 "<key>Label</key><string>dev.zford.glint</string>"
                 f"<key>ProgramArguments</key><array>{entries}</array>"
                 "<key>RunAtLoad</key><true/></dict></plist>"
             )
-        exec_value = " ".join(shell_quote(arg) for arg in args)  # Exec requires quoting for spaces.
+
+        # Linux desktop-entry Exec values have their own escaping rules.
+        exec_value = " ".join(shell_quote(arg) for arg in args)
         return f"[Desktop Entry]\nType=Application\nName=Glint\nExec={exec_value}\nX-GNOME-Autostart-enabled=true\n"
 
     def toggle_startup(self, enabled: bool) -> None:
         path = self.startup_path()
+
         try:
             if not enabled:
                 path.unlink(missing_ok=True)
                 return
+
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(self._startup_content(), encoding="utf-8")
+
         except OSError:
             self.startup_action.setChecked(not enabled)
 
@@ -102,9 +123,10 @@ class TrayManager:
         self.get_update_action.setVisible(available)
 
     def open_releases(self) -> None:
-        # Glint never self-updates; opening the release page hands the
-        # decision to the user.
+        # Glint never self-updates; opening the release page hands
+        # the decision to the user.
         url = releases_page_url()
+
         if url is not None:
             webbrowser.open(url)
 
@@ -113,5 +135,6 @@ class TrayManager:
             self.show_hud()
 
     def exit_app(self) -> None:
-        # ZFordDev: keep the tray available until the shared shutdown path has joined both workers.
+        # Keep the tray available until the shared shutdown path has
+        # joined both workers.
         self.hud.shutdown()
