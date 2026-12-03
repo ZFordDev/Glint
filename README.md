@@ -78,6 +78,7 @@ On Windows, launch `Glint.exe`. On macOS and Linux, launch `Glint`. Release chec
 | Open the tray menu | Show Glint, open Settings, manage autostart, or exit |
 
 Settings and layouts are stored in your operating system's application configuration directory.
+Glint shows a warning when a save fails. You can retry a settings or layout save while Glint is running. If the layout save fails on exit, dismiss the warning to close Glint.
 
 Want to make Glint a little more your own? Use the tray's *Edit Layout* to rearrange widgets, resize them from their corner, snap to the grid, and pick the disk to watch. Tune the look in Settings → Appearance - swap between bundled themes or fine-tune individual colours on top of your chosen theme. For deeper edits, `themes.json` covers the font, corner radius and colour palette, while `default_layout.json` controls the HUD size, widget order, positions and disk selection.
 
