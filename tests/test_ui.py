@@ -2,8 +2,11 @@ import os
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PyQt6.QtCore import QPoint, QRect
 from PyQt6.QtWidgets import QApplication
 
 from src.core.settings_storage import DEFAULT_SETTINGS
@@ -122,6 +125,29 @@ def test_tray_get_update_visibility(monkeypatch):
     tray.set_update_available(True)
     assert tray.get_update_action.isVisible()
     app.processEvents()
+
+
+@pytest.mark.parametrize("has_screen", [True, False])
+def test_show_glint_recenters_on_primary_display(monkeypatch, has_screen):
+    from src.ui.tray import TrayManager
+
+    app = QApplication.instance() or QApplication([])
+    hud = Mock()
+    hud.frameGeometry.return_value = QRect(-1800, 400, 280, 290)
+    tray = TrayManager(app, hud)
+    screen = Mock()
+    screen.availableGeometry.return_value = QRect(120, 40, 1000, 800)
+    monkeypatch.setattr(app, "primaryScreen", lambda: screen if has_screen else None)
+
+    tray.tray.contextMenu().actions()[0].trigger()
+
+    if has_screen:
+        hud.move.assert_called_once_with(QPoint(480, 295))
+    else:
+        hud.move.assert_not_called()
+    hud.show.assert_called_once_with()
+    hud.raise_.assert_called_once_with()
+    hud.activateWindow.assert_called_once_with()
 
 
 def test_open_releases_uses_github_page(monkeypatch):
