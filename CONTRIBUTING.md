@@ -2,7 +2,7 @@
 
 Thank you for helping improve Glint. Bug reports, platform testing, documentation, design feedback, and focused code contributions are all welcome.
 
-Please report security vulnerabilities through the private process in [SECURITY.md](SECURITY.md). Glint also follows the broader [ZFordDev project standards](https://github.com/ZFordDev/ZFordDev/blob/main/STANDARDS.md).
+Please report security vulnerabilities through the private process in [SECURITY.md](SECURITY.md).
 
 ## Before you begin
 

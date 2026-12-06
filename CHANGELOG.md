@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Show Glint in the tray now centers the HUD on the primary display, bringing it back if a monitor is disconnected.
+- Failed settings and layout saves show a warning and can be retried while Glint is open. If a layout save fails on exit, dismiss the warning to close Glint.
+- Autostart handles paths with special characters on Windows and macOS.
+
+## v1.0.8rc1 (2026-12-02)
+
+### Added
+
+- Support for publishing release candidates on GitHub. Opt-in update notifications still check for stable releases only.
+
+### Fixed
+
+- Glint stays responsive while waiting for slow sensor reads or update checks to finish on exit.
+- Saved layouts recover from invalid window sizes and widget entries while keeping valid widgets.
+- When a sensor fails, other readings stay available. Network rates resume once the counters recover.
+
+### Changed
+
+- Running from source now requires Python 3.12 or later.
+- Updated dependency minimums to PyQt6 6.12.1 and Ruff 0.17.6.
+
 ## v1.0.5 (2026-10-30)
 
 ### Changed

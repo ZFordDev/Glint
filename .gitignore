@@ -45,7 +45,6 @@ config.json
 settings.json
 
 # Temp files
-temp_notes.md
 *.tmp
 *.temp
 
