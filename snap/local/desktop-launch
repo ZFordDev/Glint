@@ -1,0 +1,15 @@
+#!/bin/sh
+# snapd gives applications a private runtime directory. The compositor's socket
+# remains in the parent directory; preserve explicitly absolute socket paths.
+if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+    case "$WAYLAND_DISPLAY" in
+        /*) ;;
+        *)
+            if [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] &&
+               [ -S "$XDG_RUNTIME_DIR/../$WAYLAND_DISPLAY" ]; then
+                export WAYLAND_DISPLAY="$XDG_RUNTIME_DIR/../$WAYLAND_DISPLAY"
+            fi
+            ;;
+    esac
+fi
+exec "$@"

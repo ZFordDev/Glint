@@ -46,6 +46,8 @@ class TrayManager:
 
     @staticmethod
     def startup_path() -> Path:
+        if platform.system() == "Linux" and os.environ.get("SNAP_USER_DATA"):
+            return Path(os.environ["SNAP_USER_DATA"]) / ".config/autostart/glint.desktop"
         if platform.system() == "Windows":
             return (
                 Path(os.environ.get("APPDATA", Path.home())) / "Microsoft/Windows/Start Menu/Programs/Startup/Glint.cmd"
@@ -61,6 +63,8 @@ class TrayManager:
 
     @staticmethod
     def _launch_arguments() -> list[str]:
+        if platform.system() == "Linux" and os.environ.get("SNAP_NAME"):
+            return [f"/snap/bin/{os.environ['SNAP_NAME']}.glint"]
         # Frozen builds run their bundled binary directly; source checkouts
         # must go through the interpreter with -m src.
         if getattr(sys, "frozen", False):

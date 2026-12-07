@@ -1,0 +1,120 @@
+# Registered Store identity confirmed by the publisher; keep fixed.
+name: glint-desktop
+base: core24
+platforms:
+  amd64:
+adopt-info: glint
+grade: devel
+confinement: strict
+icon: src/assets/icon.svg
+
+layout:
+  /usr/share/fonts:
+    bind: $SNAP/usr/share/fonts
+
+apps:
+  glint:
+    command: bin/glint
+    command-chain: [bin/glint-desktop-launch]
+    desktop: usr/share/applications/glint.desktop
+    autostart: glint.desktop
+    environment:
+      # Use only the plugins from the pip-resolved PyQt6/Qt wheel pair.
+      QT_PLUGIN_PATH: $SNAP/lib/python3.12/site-packages/PyQt6/Qt6/plugins
+      QT_QPA_PLATFORM_PLUGIN_PATH: $SNAP/lib/python3.12/site-packages/PyQt6/Qt6/plugins/platforms
+      XDG_CONFIG_HOME: $SNAP_USER_DATA/.config
+      XDG_DATA_HOME: $SNAP_USER_DATA/.local/share
+      XDG_CACHE_HOME: $SNAP_USER_COMMON/.cache
+      FONTCONFIG_PATH: $SNAP/etc/fonts
+      FONTCONFIG_FILE: $SNAP/etc/fonts/fonts.conf
+      XKB_CONFIG_ROOT: $SNAP/usr/share/X11/xkb
+    plugs:
+      - desktop
+      - desktop-legacy
+      - x11
+      - wayland
+      - opengl
+      - network
+      - system-observe
+      - hardware-observe
+      - network-observe
+      - mount-observe
+
+parts:
+  glint:
+    plugin: python
+    source: .
+    build-packages:
+      - python3-dev
+    stage-packages:
+      - libegl1
+      - libgl1
+      - libgl1-mesa-dri
+      - libglib2.0-0t64
+      - libdbus-1-3
+      - libfontconfig1
+      - libfreetype6
+      - libice6
+      - libsm6
+      - libx11-6
+      - libx11-xcb1
+      - libxext6
+      - libxrender1
+      - libxi6
+      - libxcb1
+      - libxcb-cursor0
+      - libxcb-icccm4
+      - libxcb-image0
+      - libxcb-keysyms1
+      - libxcb-randr0
+      - libxcb-render0
+      - libxcb-render-util0
+      - libxcb-shape0
+      - libxcb-shm0
+      - libxcb-sync1
+      - libxcb-xfixes0
+      - libxcb-xkb1
+      - libxkbcommon0
+      - libxkbcommon-x11-0
+      - libwayland-client0
+      - libwayland-cursor0
+      - libwayland-egl1
+      - fonts-dejavu-core
+      - xkb-data
+    parse-info:
+      - usr/share/metainfo/glint.metainfo.xml
+    # Glint uses Qt Widgets, not QML, SQL, multimedia or speech. The full Qt
+    # wheel includes optional plugins whose external libraries are not bundled.
+    prime:
+      - -lib/python3.12/site-packages/PyQt6/Qt6/qml
+      - -lib/python3.12/site-packages/PyQt6/Qt6/plugins/sqldrivers
+      - -lib/python3.12/site-packages/PyQt6/Qt6/plugins/multimedia
+      - -lib/python3.12/site-packages/PyQt6/Qt6/plugins/texttospeech
+      - -lib/python3.12/site-packages/PyQt6/Qt6/plugins/egldeviceintegrations
+      - -lib/python3.12/site-packages/PyQt6/Qt6/plugins/geometryloaders
+      - -lib/python3.12/site-packages/PyQt6/Qt6/plugins/help
+      - -lib/python3.12/site-packages/PyQt6/Qt6/plugins/imageformats/libqpdf.so
+      - -lib/python3.12/site-packages/PyQt6/Qt6/plugins/platformthemes/libqgtk3.so
+      - -lib/python3.12/site-packages/PyQt6/Qt6/plugins/printsupport
+      - -lib/python3.12/site-packages/PyQt6/Qt6/plugins/qmllint
+      - -lib/python3.12/site-packages/PyQt6/Qt6/plugins/qmlls
+      - -lib/python3.12/site-packages/PyQt6/Qt6/plugins/renderers
+      - -lib/python3.12/site-packages/PyQt6/Qt6/plugins/renderplugins
+      - -lib/python3.12/site-packages/PyQt6/Qt6/plugins/sceneparsers
+      - -lib/python3.12/site-packages/PyQt6/Qt6/plugins/scxmldatamodel
+      - -lib/python3.12/site-packages/PyQt6/QtMultimedia*.so
+      - -lib/python3.12/site-packages/PyQt6/QtSpatialAudio*.so
+      - -lib/python3.12/site-packages/PyQt6/QtTextToSpeech*.so
+      - -lib/python3.12/site-packages/PyQt6/Qt6/lib/libQt6Multimedia*.so*
+      - -lib/python3.12/site-packages/PyQt6/Qt6/lib/libQt6*SpatialAudio*.so*
+      - -lib/python3.12/site-packages/PyQt6/Qt6/lib/libQt6TextToSpeech*.so*
+      - -lib/python3.12/site-packages/PyQt6/Qt6/lib/libQt6FFmpegStub*.so*
+      - -lib/python3.12/site-packages/PyQt6/Qt6/lib/libav*.so*
+      - -lib/python3.12/site-packages/PyQt6/Qt6/lib/libswresample.so*
+      - -lib/python3.12/site-packages/PyQt6/Qt6/lib/libswscale.so*
+    override-build: |
+      craftctl default
+      python3 scripts/snap_metadata.py --craftctl --output "$CRAFT_PART_INSTALL/usr/share/metainfo"
+      install -Dm644 snap/gui/glint.desktop "$CRAFT_PART_INSTALL/usr/share/applications/glint.desktop"
+      install -Dm644 src/assets/icon.svg "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/scalable/apps/glint.svg"
+      install -Dm755 snap/local/desktop-launch "$CRAFT_PART_INSTALL/bin/glint-desktop-launch"
