@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
+         IgnorableNamespaces="uap desktop rescap">
+  <Identity Name="ZFordDev.GlintDesktop" Publisher="CN=E43334AF-D75A-4768-9AE4-C8ED00E3A71B" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Glint Desktop</DisplayName>
+    <PublisherDisplayName>ZFordDev</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <Application Id="Glint" Executable="Glint.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Glint Desktop" Description="A modern desktop system monitor" BackgroundColor="#171923" Square44x44Logo="Assets\Square44x44Logo.png" Square150x150Logo="Assets\Square150x150Logo.png" />
+      <Extensions>
+        <desktop:Extension Category="windows.fullTrustProcess" />
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+  <mp:PhoneIdentity PhoneProductId="d967dd00-2e40-412b-be27-7391612a2aa3" PhonePublisherId="a481cc2d-313c-435d-9487-3236e85ee444" />
+</Package>
