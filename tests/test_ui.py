@@ -274,3 +274,15 @@ def test_autostart_escapes_unusual_paths(monkeypatch):
 
     monkeypatch.setattr("src.ui.tray.platform.system", lambda: "Darwin")
     assert "<string>C:\\Apps\\Glint&amp;Tools\\python.exe</string>" in (TrayManager._startup_content())
+
+
+def test_snap_startup_uses_snap_user_data_and_stable_command(monkeypatch, tmp_path):
+    from src.ui.tray import TrayManager
+
+    monkeypatch.setattr("src.ui.tray.platform.system", lambda: "Linux")
+    monkeypatch.setenv("SNAP_USER_DATA", str(tmp_path / "42"))
+    monkeypatch.setenv("SNAP_NAME", "test-glint")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "other"))
+    assert TrayManager.startup_path() == tmp_path / "42/.config/autostart/glint.desktop"
+    assert TrayManager._launch_arguments() == ["/snap/bin/test-glint.glint"]
+    assert "Exec=/snap/bin/test-glint.glint\n" in TrayManager._startup_content()

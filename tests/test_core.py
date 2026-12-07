@@ -549,3 +549,13 @@ def test_low_spec_tolerates_missing_probes(monkeypatch):
     monkeypatch.setattr(compat, "_logical_cores", lambda: None)
     monkeypatch.setattr(compat, "_total_memory", lambda: None)
     assert compat.is_low_spec() is False
+
+
+def test_denied_disk_enumeration_does_not_stop_other_sensors():
+    reader = SensorReader()
+    with patch("src.core.sensors.psutil.disk_partitions", side_effect=PermissionError("mount-observe disconnected")):
+        result = reader.get_all()
+    assert result["disks"] == {}
+    assert isinstance(result["cpu"], (int, float))
+    assert isinstance(result["ram"], (int, float))
+    assert set(result["network"]) == {"upload", "download"}
