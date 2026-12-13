@@ -104,6 +104,50 @@ class TrayManager:
         exec_value = " ".join(shell_quote(arg) for arg in args)
         return f"[Desktop Entry]\nType=Application\nName=Glint\nExec={exec_value}\nX-GNOME-Autostart-enabled=true\n"
 
+    @staticmethod
+    def sync_startup() -> None:
+        """Point an existing autostart entry at this build.
+
+        Release archives extract into a versioned folder, so the path saved
+        when startup was enabled stops launching Glint after an upgrade.
+        Refresh that entry on startup. A missing entry stays missing, and a
+        Linux entry keeps its other keys, including a disabled state.
+        """
+        path = TrayManager.startup_path()
+        if not path.is_file():
+            return
+        desired = TrayManager._startup_content()
+        try:
+            current = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            return
+        if platform.system() not in ("Windows", "Darwin"):
+            desired = TrayManager._refresh_desktop_exec(current, desired)
+        if current == desired:
+            return
+        try:
+            path.write_text(desired, encoding="utf-8")
+        except OSError:
+            return
+
+    @staticmethod
+    def _refresh_desktop_exec(current: str, generated: str) -> str:
+        """Swap in the generated Exec line and keep every other key.
+
+        A desktop entry can be disabled without being deleted (Hidden=true or
+        X-GNOME-Autostart-enabled=false), so only the launch command changes.
+        """
+        exec_line = next(line for line in generated.splitlines() if line.startswith("Exec="))
+        lines = current.splitlines(keepends=True)
+        group = None
+        for index, line in enumerate(lines):
+            stripped = line.strip()
+            if stripped.startswith("["):
+                group = stripped
+            elif group == "[Desktop Entry]" and line.startswith("Exec="):
+                lines[index] = exec_line + line[len(line.rstrip("\r\n")) :]
+        return "".join(lines)
+
     def toggle_startup(self, enabled: bool) -> None:
         path = self.startup_path()
 

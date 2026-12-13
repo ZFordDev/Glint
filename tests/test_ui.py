@@ -286,3 +286,149 @@ def test_snap_startup_uses_snap_user_data_and_stable_command(monkeypatch, tmp_pa
     assert TrayManager.startup_path() == tmp_path / "42/.config/autostart/glint.desktop"
     assert TrayManager._launch_arguments() == ["/snap/bin/test-glint.glint"]
     assert "Exec=/snap/bin/test-glint.glint\n" in TrayManager._startup_content()
+
+
+@pytest.mark.parametrize(
+    ("system", "previous", "current"),
+    [
+        ("Windows", r"C:\Apps\Glint-1.0.7\Glint.exe", r"C:\Apps\Glint-1.0.8\Glint.exe"),
+        (
+            "Darwin",
+            "/Users/me/Glint-1.0.7/Glint.app/Contents/MacOS/Glint",
+            "/Users/me/Glint-1.0.8/Glint.app/Contents/MacOS/Glint",
+        ),
+        ("Linux", "/opt/glint-1.0.7/Glint", "/opt/glint-1.0.8/Glint"),
+    ],
+)
+def test_sync_startup_replaces_previous_build_path(monkeypatch, tmp_path, system, previous, current):
+    from src.ui.tray import TrayManager
+
+    entry = tmp_path / "startup-entry"
+    monkeypatch.setattr("src.ui.tray.platform.system", lambda: system)
+    monkeypatch.setattr(TrayManager, "startup_path", staticmethod(lambda: entry))
+    monkeypatch.setattr(TrayManager, "_launch_arguments", staticmethod(lambda: [previous]))
+    entry.write_text(TrayManager._startup_content(), encoding="utf-8")
+    monkeypatch.setattr(TrayManager, "_launch_arguments", staticmethod(lambda: [current]))
+
+    TrayManager.sync_startup()  # Regression: an upgrade left the previous executable in place.
+
+    updated = entry.read_text(encoding="utf-8")
+    assert previous not in updated
+    assert updated == TrayManager._startup_content()
+
+
+def test_sync_startup_does_not_enable_startup(monkeypatch, tmp_path):
+    from src.ui.tray import TrayManager
+
+    entry = tmp_path / "startup-entry"
+    monkeypatch.setattr(TrayManager, "startup_path", staticmethod(lambda: entry))
+    monkeypatch.setattr(TrayManager, "_launch_arguments", staticmethod(lambda: ["/opt/glint-1.0.8/Glint"]))
+
+    TrayManager.sync_startup()
+
+    assert not entry.exists()  # A missing entry means the user left startup off.
+
+
+def test_sync_startup_leaves_current_entry_untouched(monkeypatch, tmp_path):
+    from src.ui.tray import TrayManager
+
+    entry = tmp_path / "startup-entry"
+    monkeypatch.setattr("src.ui.tray.platform.system", lambda: "Linux")
+    monkeypatch.setattr(TrayManager, "startup_path", staticmethod(lambda: entry))
+    monkeypatch.setattr(TrayManager, "_launch_arguments", staticmethod(lambda: ["/opt/glint-1.0.8/Glint"]))
+    entry.write_text(TrayManager._startup_content(), encoding="utf-8")
+    os.utime(entry, (0, 0))
+
+    TrayManager.sync_startup()
+
+    assert entry.stat().st_mtime == 0
+
+
+def test_sync_startup_keeps_disabled_linux_entry(monkeypatch, tmp_path):
+    from src.ui.tray import TrayManager
+
+    entry = tmp_path / "glint.desktop"
+    entry.write_text(
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Glint\n"
+        "Exec=/opt/glint-1.0.7/Glint\n"
+        "X-GNOME-Autostart-enabled=false\n"
+        "Hidden=true\n"
+        "\n"
+        "[Desktop Action Extra]\n"
+        "Exec=/opt/other/tool\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("src.ui.tray.platform.system", lambda: "Linux")
+    monkeypatch.setattr(TrayManager, "startup_path", staticmethod(lambda: entry))
+    monkeypatch.setattr(TrayManager, "_launch_arguments", staticmethod(lambda: ["/opt/glint-1.0.8/Glint"]))
+
+    TrayManager.sync_startup()  # Regression: a refresh must not turn a disabled entry back on.
+
+    assert entry.read_text(encoding="utf-8") == (
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Glint\n"
+        "Exec=/opt/glint-1.0.8/Glint\n"
+        "X-GNOME-Autostart-enabled=false\n"
+        "Hidden=true\n"
+        "\n"
+        "[Desktop Action Extra]\n"
+        "Exec=/opt/other/tool\n"
+    )
+
+
+def test_sync_startup_ignores_unreadable_entry(monkeypatch, tmp_path):
+    from src.ui.tray import TrayManager
+
+    entry = tmp_path / "startup-entry"
+    entry.write_bytes(b"\xff")
+    monkeypatch.setattr(TrayManager, "startup_path", staticmethod(lambda: entry))
+
+    TrayManager.sync_startup()  # A corrupt entry must not stop Glint from opening.
+
+    assert entry.read_bytes() == b"\xff"
+
+
+def test_main_repairs_autostart_for_this_build(monkeypatch):
+    import src.app as app_module
+
+    repaired = []
+
+    class FakeApp:
+        def __init__(self, argv):
+            self.argv = argv
+
+        def setApplicationName(self, _name):
+            return None
+
+        def setOrganizationName(self, _name):
+            return None
+
+        def setQuitOnLastWindowClosed(self, _closed):
+            return None
+
+        def exec(self):
+            return 7
+
+    class FakeHud:
+        def show(self):
+            return None
+
+    class FakeTray:
+        def __init__(self, app, hud):
+            self.app = app
+            self.hud = hud
+
+        def sync_startup(self):
+            repaired.append(self)
+
+    monkeypatch.setattr(app_module, "_maybe_disable_hardware_acceleration", lambda: None)
+    monkeypatch.setattr(app_module, "QApplication", FakeApp)
+    monkeypatch.setattr(app_module, "GlassHUD", FakeHud)
+    monkeypatch.setattr(app_module, "TrayManager", FakeTray)
+
+    assert app_module.main() == 7
+    assert len(repaired) == 1
+    assert repaired[0].hud.tray is repaired[0]
