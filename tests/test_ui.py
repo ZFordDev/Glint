@@ -1,4 +1,5 @@
 import os
+import plistlib
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -314,7 +315,10 @@ def test_sync_startup_replaces_previous_build_path(monkeypatch, tmp_path, system
 
     updated = entry.read_text(encoding="utf-8")
     assert previous not in updated
-    assert updated == TrayManager._startup_content()
+    if system == "Darwin":
+        assert plistlib.loads(updated.encode("utf-8")) == plistlib.loads(TrayManager._startup_content().encode("utf-8"))
+    else:
+        assert updated == TrayManager._startup_content()
 
 
 def test_sync_startup_does_not_enable_startup(monkeypatch, tmp_path):
@@ -379,6 +383,67 @@ def test_sync_startup_keeps_disabled_linux_entry(monkeypatch, tmp_path):
     )
 
 
+@pytest.mark.parametrize("fmt", [plistlib.FMT_XML, plistlib.FMT_BINARY])
+def test_sync_startup_keeps_disabled_macos_launch_agent(monkeypatch, tmp_path, fmt):
+    from src.ui.tray import TrayManager
+
+    entry = tmp_path / "dev.zford.glint.plist"
+    original = {
+        "Label": "dev.zford.glint",
+        "ProgramArguments": ["/Users/me/Glint-1.0.7/Glint.app/Contents/MacOS/Glint"],
+        "RunAtLoad": False,
+        "Disabled": True,
+        "KeepAlive": False,
+    }
+    entry.write_bytes(plistlib.dumps(original, fmt=fmt))
+    monkeypatch.setattr("src.ui.tray.platform.system", lambda: "Darwin")
+    monkeypatch.setattr(TrayManager, "startup_path", staticmethod(lambda: entry))
+    monkeypatch.setattr(
+        TrayManager,
+        "_launch_arguments",
+        staticmethod(lambda: ["/Users/me/Glint-1.0.8/Glint.app/Contents/MacOS/Glint"]),
+    )
+
+    TrayManager.sync_startup()
+
+    raw = entry.read_bytes()
+    assert raw.startswith(b"bplist") is (fmt == plistlib.FMT_BINARY)
+    updated = plistlib.loads(raw)
+    assert updated == {
+        "Label": "dev.zford.glint",
+        "ProgramArguments": ["/Users/me/Glint-1.0.8/Glint.app/Contents/MacOS/Glint"],
+        "RunAtLoad": False,
+        "Disabled": True,
+        "KeepAlive": False,
+    }
+
+
+def test_sync_startup_leaves_current_macos_launch_agent_untouched(monkeypatch, tmp_path):
+    from src.ui.tray import TrayManager
+
+    entry = tmp_path / "dev.zford.glint.plist"
+    original = {
+        "Label": "dev.zford.glint",
+        "ProgramArguments": ["/Users/me/Glint-1.0.8/Glint.app/Contents/MacOS/Glint"],
+        "RunAtLoad": False,
+        "Disabled": True,
+    }
+    entry.write_bytes(plistlib.dumps(original, fmt=plistlib.FMT_XML))
+    os.utime(entry, (0, 0))
+    monkeypatch.setattr("src.ui.tray.platform.system", lambda: "Darwin")
+    monkeypatch.setattr(TrayManager, "startup_path", staticmethod(lambda: entry))
+    monkeypatch.setattr(
+        TrayManager,
+        "_launch_arguments",
+        staticmethod(lambda: ["/Users/me/Glint-1.0.8/Glint.app/Contents/MacOS/Glint"]),
+    )
+
+    TrayManager.sync_startup()
+
+    assert entry.stat().st_mtime == 0
+    assert plistlib.loads(entry.read_bytes()) == original
+
+
 def test_sync_startup_ignores_unreadable_entry(monkeypatch, tmp_path):
     from src.ui.tray import TrayManager
 
@@ -389,6 +454,20 @@ def test_sync_startup_ignores_unreadable_entry(monkeypatch, tmp_path):
     TrayManager.sync_startup()  # A corrupt entry must not stop Glint from opening.
 
     assert entry.read_bytes() == b"\xff"
+
+
+def test_sync_startup_ignores_malformed_macos_xml_plist(monkeypatch, tmp_path):
+    from src.ui.tray import TrayManager
+
+    entry = tmp_path / "dev.zford.glint.plist"
+    corrupt = b'<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>ProgramArguments'
+    entry.write_bytes(corrupt)
+    monkeypatch.setattr("src.ui.tray.platform.system", lambda: "Darwin")
+    monkeypatch.setattr(TrayManager, "startup_path", staticmethod(lambda: entry))
+
+    TrayManager.sync_startup()  # A truncated XML plist must not stop Glint from opening.
+
+    assert entry.read_bytes() == corrupt
 
 
 def test_main_repairs_autostart_for_this_build(monkeypatch):

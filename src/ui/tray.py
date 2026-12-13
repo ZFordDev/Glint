@@ -2,6 +2,7 @@
 
 import os
 import platform
+import plistlib
 import sys
 import webbrowser
 from pathlib import Path
@@ -110,24 +111,49 @@ class TrayManager:
 
         Release archives extract into a versioned folder, so the path saved
         when startup was enabled stops launching Glint after an upgrade.
-        Refresh that entry on startup. A missing entry stays missing, and a
-        Linux entry keeps its other keys, including a disabled state.
+        Refresh that entry on startup. A missing entry stays missing, and
+        Linux and macOS entries keep their other keys, including a disabled
+        state.
         """
         path = TrayManager.startup_path()
         if not path.is_file():
+            return
+        system = platform.system()
+        if system == "Darwin":
+            TrayManager._sync_launch_agent(path)
             return
         desired = TrayManager._startup_content()
         try:
             current = path.read_text(encoding="utf-8")
         except (OSError, UnicodeError):
             return
-        if platform.system() not in ("Windows", "Darwin"):
+        if system != "Windows":
             desired = TrayManager._refresh_desktop_exec(current, desired)
         if current == desired:
             return
         try:
             path.write_text(desired, encoding="utf-8")
         except OSError:
+            return
+
+    @staticmethod
+    def _sync_launch_agent(path: Path) -> None:
+        """Update only ProgramArguments in an existing macOS LaunchAgent plist."""
+        try:
+            raw = path.read_bytes()
+            data = plistlib.loads(raw)
+        except Exception:  # noqa: BLE001 - Corrupt or partial plists must not stop startup.
+            return
+        if not isinstance(data, dict) or "ProgramArguments" not in data:
+            return
+        args = list(TrayManager._launch_arguments())
+        if data["ProgramArguments"] == args:
+            return
+        data["ProgramArguments"] = args
+        fmt = plistlib.FMT_BINARY if raw.startswith(b"bplist") else plistlib.FMT_XML
+        try:
+            path.write_bytes(plistlib.dumps(data, fmt=fmt))
+        except Exception:  # noqa: BLE001 - Unserializable or unwritable plists must not stop startup.
             return
 
     @staticmethod
