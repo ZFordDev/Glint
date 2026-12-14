@@ -2,6 +2,7 @@
 
 import os
 import platform
+import plistlib
 import sys
 import webbrowser
 from pathlib import Path
@@ -103,6 +104,75 @@ class TrayManager:
         # Linux desktop-entry Exec values have their own escaping rules.
         exec_value = " ".join(shell_quote(arg) for arg in args)
         return f"[Desktop Entry]\nType=Application\nName=Glint\nExec={exec_value}\nX-GNOME-Autostart-enabled=true\n"
+
+    @staticmethod
+    def sync_startup() -> None:
+        """Point an existing autostart entry at this build.
+
+        Release archives extract into a versioned folder, so the path saved
+        when startup was enabled stops launching Glint after an upgrade.
+        Refresh that entry on startup. A missing entry stays missing, and
+        Linux and macOS entries keep their other keys, including a disabled
+        state.
+        """
+        path = TrayManager.startup_path()
+        if not path.is_file():
+            return
+        system = platform.system()
+        if system == "Darwin":
+            TrayManager._sync_launch_agent(path)
+            return
+        desired = TrayManager._startup_content()
+        try:
+            current = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            return
+        if system != "Windows":
+            desired = TrayManager._refresh_desktop_exec(current, desired)
+        if current == desired:
+            return
+        try:
+            path.write_text(desired, encoding="utf-8")
+        except OSError:
+            return
+
+    @staticmethod
+    def _sync_launch_agent(path: Path) -> None:
+        """Update only ProgramArguments in an existing macOS LaunchAgent plist."""
+        try:
+            raw = path.read_bytes()
+            data = plistlib.loads(raw)
+        except Exception:  # noqa: BLE001 - Corrupt or partial plists must not stop startup.
+            return
+        if not isinstance(data, dict) or "ProgramArguments" not in data:
+            return
+        args = list(TrayManager._launch_arguments())
+        if data["ProgramArguments"] == args:
+            return
+        data["ProgramArguments"] = args
+        fmt = plistlib.FMT_BINARY if raw.startswith(b"bplist") else plistlib.FMT_XML
+        try:
+            path.write_bytes(plistlib.dumps(data, fmt=fmt))
+        except Exception:  # noqa: BLE001 - Unserializable or unwritable plists must not stop startup.
+            return
+
+    @staticmethod
+    def _refresh_desktop_exec(current: str, generated: str) -> str:
+        """Swap in the generated Exec line and keep every other key.
+
+        A desktop entry can be disabled without being deleted (Hidden=true or
+        X-GNOME-Autostart-enabled=false), so only the launch command changes.
+        """
+        exec_line = next(line for line in generated.splitlines() if line.startswith("Exec="))
+        lines = current.splitlines(keepends=True)
+        group = None
+        for index, line in enumerate(lines):
+            stripped = line.strip()
+            if stripped.startswith("["):
+                group = stripped
+            elif group == "[Desktop Entry]" and line.startswith("Exec="):
+                lines[index] = exec_line + line[len(line.rstrip("\r\n")) :]
+        return "".join(lines)
 
     def toggle_startup(self, enabled: bool) -> None:
         path = self.startup_path()
