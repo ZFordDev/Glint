@@ -11,7 +11,7 @@ from src.core.sensors import SensorReader
 from src.core.settings_storage import DEFAULT_SETTINGS, load_settings, save_settings
 from src.core.theme import build_theme, load_theme
 from src.ui.layout import DEFAULT_LAYOUT, MAX_GEOMETRY, create_widgets, load_layout, save_layout
-from src.ui.widgets.metrics import _rate
+from src.ui.widgets.metrics import CpuTempWidget, _rate
 
 
 def test_settings_round_trip_and_validation(tmp_path):
@@ -72,6 +72,27 @@ def test_layout_round_trip(tmp_path):
     loaded = load_layout(path=target)
     assert (loaded["width"], loaded["height"]) == (300, 400)
     assert [item["type"] for item in loaded["widgets"]] == [widget.widget_type for widget in widgets]
+
+
+def test_cpu_temp_widget_draws_only_when_temperature_is_available():
+    widget = CpuTempWidget()
+    widget.draw_bar = Mock()
+    painter = Mock()
+
+    widget.update({"temps": {"cpu": None}})
+    widget.draw(painter)
+    widget.draw_bar.assert_not_called()
+
+    widget.update({"temps": {"cpu": 56.4}})
+    widget.draw(painter)
+    widget.draw_bar.assert_called_once_with(painter, "CPU temp", 56.4, "°C")
+
+
+def test_default_layout_places_cpu_temp_under_cpu_without_overlap():
+    definitions = {item["type"]: item for item in DEFAULT_LAYOUT["widgets"]}
+    assert definitions["cpu_temp"]["y"] == definitions["cpu"]["y"] + definitions["cpu"]["height"] + 4
+    assert definitions["ram"]["y"] >= definitions["cpu_temp"]["y"] + definitions["cpu_temp"]["height"]
+    assert definitions["network"]["y"] + definitions["network"]["height"] <= DEFAULT_LAYOUT["height"]
 
 
 @pytest.mark.parametrize("payload", ['{"widgets": 3}', "[" * 5000 + "]" * 5000])

@@ -23,6 +23,7 @@ WINDOW_GRAB = 24
 
 FRIENDLY: dict[str, str] = {
     "cpu": "CPU",
+    "cpu_temp": "CPU temp",
     "ram": "RAM",
     "disk": "Disk",
     "gpu_temp": "GPU temp",
