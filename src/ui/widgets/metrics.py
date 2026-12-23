@@ -14,6 +14,15 @@ class CpuWidget(BaseWidget):
         self.draw_bar(painter, "CPU", self.data.get("cpu"))
 
 
+class CpuTempWidget(BaseWidget):
+    widget_type = "cpu_temp"
+
+    def draw(self, painter: QPainter) -> None:
+        temperature = self.data.get("temps", {}).get("cpu")
+        if temperature is not None:
+            self.draw_bar(painter, "CPU temp", temperature, "°C")
+
+
 class RamWidget(BaseWidget):
     widget_type = "ram"
 

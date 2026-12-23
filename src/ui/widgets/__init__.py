@@ -1,8 +1,9 @@
 from .base import BaseWidget
-from .metrics import CpuWidget, DiskWidget, GpuTempWidget, GpuUsageWidget, NetworkWidget, RamWidget
+from .metrics import CpuTempWidget, CpuWidget, DiskWidget, GpuTempWidget, GpuUsageWidget, NetworkWidget, RamWidget
 
 WIDGET_TYPES = {
     "cpu": CpuWidget,
+    "cpu_temp": CpuTempWidget,
     "ram": RamWidget,
     "disk": DiskWidget,
     "gpu_temp": GpuTempWidget,

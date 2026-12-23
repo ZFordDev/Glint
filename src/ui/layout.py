@@ -17,14 +17,15 @@ MAX_GEOMETRY = 8192
 DEFAULT_LAYOUT: dict[str, Any] = {
     "schema_version": 1,
     "width": 280,
-    "height": 290,
+    "height": 332,
     "widgets": [
         {"type": "cpu", "x": 22, "y": 30, "width": 236, "height": 38},
-        {"type": "ram", "x": 22, "y": 72, "width": 236, "height": 38},
-        {"type": "disk", "x": 22, "y": 114, "width": 236, "height": 38},
-        {"type": "gpu_usage", "x": 22, "y": 156, "width": 236, "height": 38},
-        {"type": "gpu_temp", "x": 22, "y": 198, "width": 236, "height": 38},
-        {"type": "network", "x": 22, "y": 244, "width": 236, "height": 28},
+        {"type": "cpu_temp", "x": 22, "y": 72, "width": 236, "height": 38},
+        {"type": "ram", "x": 22, "y": 114, "width": 236, "height": 38},
+        {"type": "disk", "x": 22, "y": 156, "width": 236, "height": 38},
+        {"type": "gpu_usage", "x": 22, "y": 198, "width": 236, "height": 38},
+        {"type": "gpu_temp", "x": 22, "y": 240, "width": 236, "height": 38},
+        {"type": "network", "x": 22, "y": 286, "width": 236, "height": 28},
     ],
 }
 
