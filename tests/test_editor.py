@@ -38,8 +38,8 @@ def test_hit_test_regions(monkeypatch):
     # Default cpu widget sits at (22, 30, 236, 38).
     assert editor.hit(QPoint(30, 40)) == (0, "move")
     assert editor.hit(QPoint(250, 60)) == (0, "resize")  # bottom-right handle
-    assert editor.hit(QPoint(140, 300)) == (-1, "")  # empty area below widgets
-    assert editor.hit(QPoint(276, 286)) == (-1, "window_resize")  # HUD corner
+    assert editor.hit(QPoint(140, 320)) == (-1, "")  # empty area below widgets
+    assert editor.hit(QPoint(276, 328)) == (-1, "window_resize")  # HUD corner
     _stop(hud)
 
 
@@ -62,7 +62,7 @@ def test_resize_handle_resizes_and_clamps(monkeypatch):
     editor.move(QPoint(400, 400))
     bounds = hud.widgets[0].bounds
     assert bounds.width() == 280 - 22 - 8  # clamped to hub minus margin
-    assert bounds.height() == 290 - 30 - 8
+    assert bounds.height() == 332 - 30 - 8
     editor.release(QPoint(400, 400))
     _stop(hud)
 
@@ -70,10 +70,10 @@ def test_resize_handle_resizes_and_clamps(monkeypatch):
 def test_window_corner_resizes_hud(monkeypatch):
     hud, _ = _make_hud(monkeypatch)
     editor = hud.editor
-    editor.press(QPoint(276, 286))
-    editor.move(QPoint(320, 320))
-    assert (hud.width(), hud.height()) == (324, 324)
-    editor.release(QPoint(320, 320))
+    editor.press(QPoint(276, 328))
+    editor.move(QPoint(320, 362))
+    assert (hud.width(), hud.height()) == (324, 366)
+    editor.release(QPoint(320, 362))
     _stop(hud)
 
 
@@ -87,7 +87,7 @@ def test_discard_restores_snapshot(monkeypatch):
     assert (hud.widgets[0].bounds.x(), hud.widgets[0].bounds.y()) == (36, 110)
     hud.exit_edit_mode(save=False)
     assert (hud.widgets[0].bounds.x(), hud.widgets[0].bounds.y()) == (22, 30)
-    assert (hud.width(), hud.height()) == (280, 290)
+    assert (hud.width(), hud.height()) == (280, 332)
     _stop(hud)
 
 
@@ -100,7 +100,7 @@ def test_save_persists_edited_layout(monkeypatch):
     hud.exit_edit_mode(save=True)
     assert len(saved) == 1
     widgets, width, height, _ = saved[0]
-    assert (width, height) == (280, 290)
+    assert (width, height) == (280, 332)
     assert (widgets[0].bounds.x(), widgets[0].bounds.y()) == (36, 110)
     _stop(hud)
 
@@ -119,7 +119,14 @@ def test_add_widget_places_and_themes(monkeypatch):
 def test_remove_widget(monkeypatch):
     hud, _ = _make_hud(monkeypatch)
     hud.editor.remove(0)
-    assert [widget.widget_type for widget in hud.widgets] == ["ram", "disk", "gpu_usage", "gpu_temp", "network"]
+    assert [widget.widget_type for widget in hud.widgets] == [
+        "cpu_temp",
+        "ram",
+        "disk",
+        "gpu_usage",
+        "gpu_temp",
+        "network",
+    ]
     _stop(hud)
 
 
@@ -135,8 +142,16 @@ def test_reset_restores_default_layout(monkeypatch):
     hud.enter_edit_mode()
     hud.editor.remove(0)
     hud.reset_layout()
-    assert [widget.widget_type for widget in hud.widgets] == ["cpu", "ram", "disk", "gpu_usage", "gpu_temp", "network"]
-    assert (hud.width(), hud.height()) == (280, 290)
+    assert [widget.widget_type for widget in hud.widgets] == [
+        "cpu",
+        "cpu_temp",
+        "ram",
+        "disk",
+        "gpu_usage",
+        "gpu_temp",
+        "network",
+    ]
+    assert (hud.width(), hud.height()) == (280, 332)
     assert len(saved) == 1  # reset persists immediately
     _stop(hud)
 
@@ -177,10 +192,10 @@ def test_snap_window_resize(monkeypatch):
     hud, _ = _make_hud(monkeypatch)
     editor = hud.editor
     editor.snap_enabled = True
-    editor.press(QPoint(278, 288))  # HUD corner grip
-    editor.move(QPoint(300, 300))  # 302x302 snaps to 304x304
-    assert (hud.width(), hud.height()) == (304, 304)
-    editor.release(QPoint(300, 300))
+    editor.press(QPoint(278, 330))  # HUD corner grip
+    editor.move(QPoint(300, 352))  # 302x354 snaps to 304x352
+    assert (hud.width(), hud.height()) == (304, 352)
+    editor.release(QPoint(300, 352))
     _stop(hud)
 
 
@@ -197,7 +212,7 @@ def test_resize_grab_extends_beyond_corner(monkeypatch):
     hud, _ = _make_hud(monkeypatch)
     editor = hud.editor
     # A few pixels outside network's bottom-right still resizes it, not the window.
-    assert editor.hit(QPoint(262, 276)) == (5, "resize")
+    assert editor.hit(QPoint(262, 318)) == (6, "resize")
     _stop(hud)
 
 
@@ -205,10 +220,10 @@ def test_window_grab_beats_whole_app_but_widget_wins(monkeypatch):
     hud, _ = _make_hud(monkeypatch)
     editor = hud.editor
     # Overlapping a widget's corner, the widget wins.
-    assert editor.hit(QPoint(264, 270)) == (5, "resize")
+    assert editor.hit(QPoint(264, 312)) == (6, "resize")
     # Off the widgets but inside the big HUD corner zone -> resize the window.
-    assert editor.hit(QPoint(262, 286)) == (-1, "window_resize")
-    assert editor.hit(QPoint(270, 286)) == (-1, "window_resize")
+    assert editor.hit(QPoint(274, 320)) == (-1, "window_resize")
+    assert editor.hit(QPoint(278, 320)) == (-1, "window_resize")
     _stop(hud)
 
 
